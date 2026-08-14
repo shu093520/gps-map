@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Shu Public Places Map</title>
+
+    <style>
+      #map {
+        height: 100vh;
+        width: 100%;
+      }
+
+      #info {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        background: white;
+        padding: 12px;
+        border-radius: 8px;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+        font-size: 14px;
+        width: 260px;
+        z-index: 9999;
+      }
+    </style>
+
+    <!-- Places API を読み込む -->
+    <script
+      src="https://maps.googleapis.com/maps/api/js?key=AIzaSyCv9OkVzH83JuqhiJvjyHjeQnGpneQ1MzQ&callback=initMap&libraries=places"
+      defer
+    ></script>
+
+    <script>
+      let map;
+      let service;
+
+      function initMap() {
+        map = new google.maps.Map(document.getElementById("map"), {
+          zoom: 13,
+          center: { lat: 35.68, lng: 139.69 }, // 東京
+          mapTypeId: "roadmap",
+        });
+
+        // GeoJSON 読み込み
+        map.data.loadGeoJson(
+          "https://storage.googleapis.com/shu-gps-kml/live/2026.geojson"
+        );
+
+        map.data.setStyle({
+          strokeColor: "#FF0000",
+          strokeWeight: 3,
+        });
+
+        // Places API
+        service = new google.maps.places.PlacesService(map);
+
+        // 地図クリックで公開スポット情報を取得
+        map.addListener("click", (e) => {
+          searchPublicPlaces(e.latLng);
+        });
+      }
+
+      // 公開スポット情報を取得する関数（完全版）
+      function searchPublicPlaces(location) {
+        const request = {
+          location: location,
+          radius: 200,
+          type: ["point_of_interest"], // 公開されている全スポット
+        };
+
+        service.nearbySearch(request, (results, status) => {
+          if (
+            status !== google.maps.places.PlacesServiceStatus.OK ||
+            !results.length
+          ) {
+            document.getElementById("info").innerHTML =
+              "公開スポット情報がありません。";
+            return;
+          }
+
+          const place = results[0]; // 最も近いスポット
+
+          const detailRequest = {
+            placeId: place.place_id,
+            fields: [
+              "name",
+              "rating",
+              "user_ratings_total",
+              "formatted_address",
+              "opening_hours",
+              "photos",
+              "url",
+              "types",
+            ],
+          };
+
+          service.getDetails(detailRequest, (detail, detailStatus) => {
+            if (
+              detailStatus !== google.maps.places.PlacesServiceStatus.OK
+            ) {
+              document.getElementById("info").innerHTML =
+                "詳細情報を取得できませんでした。";
+              return;
+            }
+
+            const content = `
+              <b>${detail.name}</b><br>
+              種類: ${detail.types?.join(", ") ?? "不明"}<br>
+              評価: ${detail.rating ?? "なし"} / 5<br>
+              レビュー数: ${detail.user_ratings_total ?? "なし"}<br>
+              住所: ${detail.formatted_address ?? "不明"}<br>
+              <br>
+              <a href="${detail.url}" target="_blank">Googleマップで開く</a>
+            `;
+
+            document.getElementById("info").innerHTML = content;
+
+            new google.maps.Marker({
+              position: place.geometry.location,
+              map: map,
+            });
+          });
+        });
+      }
+    </script>
+  </head>
+
+  <body>
+    <div id="info">地図をクリックすると公開スポット情報が表示されます。</div>
+    <div id="map"></div>
+  </body>
+</html>
